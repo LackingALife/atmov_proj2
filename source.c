@@ -32,20 +32,20 @@
 
 #include "contiki.h"
 #include "lib/random.h"
-#include "sys/ctimer.h"
-#include "sys/etimer.h"
+#include "net/ip/uip-debug.h"
 #include "net/ip/uip.h"
 #include "net/ipv6/uip-ds6.h"
-#include "net/ip/uip-debug.h"
+#include "sys/ctimer.h"
+#include "sys/etimer.h"
 
 #include "sys/node-id.h"
 
-#include "simple-udp.h"
 #include "servreg-hack.h"
+#include "simple-udp.h"
 
-#include "lib/sensors.h"
 #include "dev/button-sensor.h"
 #include "dev/leds.h"
+#include "lib/sensors.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -53,114 +53,160 @@
 #define UDP_PORT 1234
 #define SERVICE_ID 190
 
-#define SEND_INTERVAL		(60 * CLOCK_SECOND)
-#define SEND_TIME		(random_rand() % (SEND_INTERVAL))
+#define SEND_INTERVAL (60 * CLOCK_SECOND)
+#define SEND_TIME (random_rand() % (SEND_INTERVAL))
 
 static struct simple_udp_connection unicast_connection;
 
 /*---------------------------------------------------------------------------*/
 PROCESS(unicast_sender_process, "Unicast sender example process");
-AUTOSTART_PROCESSES(&unicast_sender_process);
+PROCESS(presence_button_yellow_led, "Presence button to yellow LED");
+PROCESS(heartbeat_green_led, "Heartbeat green LED");
+AUTOSTART_PROCESSES(&unicast_sender_process, &presence_button_yellow_led,
+                    &heartbeat_green_led);
 /*---------------------------------------------------------------------------*/
-static void
-receiver(struct simple_udp_connection *c,
-         const uip_ipaddr_t *sender_addr,
-         uint16_t sender_port,
-         const uip_ipaddr_t *receiver_addr,
-         uint16_t receiver_port,
-         const uint8_t *data,
-         uint16_t datalen)
-{
-    printf("Data received on port %d from port %d with length %d\n",
-           receiver_port, sender_port, datalen);
+static void receiver(struct simple_udp_connection *c,
+                     const uip_ipaddr_t *sender_addr, uint16_t sender_port,
+                     const uip_ipaddr_t *receiver_addr, uint16_t receiver_port,
+                     const uint8_t *data, uint16_t datalen) {
+  printf("Data received on port %d from port %d with length %d\n",
+         receiver_port, sender_port, datalen);
 }
 /*---------------------------------------------------------------------------*/
-static void
-set_global_address(void)
-{
-    uip_ipaddr_t ipaddr;
-    int i;
-    uint8_t state;
+static void set_global_address(void) {
+  uip_ipaddr_t ipaddr;
+  int i;
+  uint8_t state;
 
-    uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
-    uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
-    uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
+  uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
+  uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
+  uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
 
-    printf("IPv6 addresses: ");
-    for(i = 0; i < UIP_DS6_ADDR_NB; i++) {
-        state = uip_ds6_if.addr_list[i].state;
-        if(uip_ds6_if.addr_list[i].isused &&
-            (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
-            uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
-            printf("\n");
-        }
+  printf("IPv6 addresses: ");
+  for (i = 0; i < UIP_DS6_ADDR_NB; i++) {
+    state = uip_ds6_if.addr_list[i].state;
+    if (uip_ds6_if.addr_list[i].isused &&
+        (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
+      uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
+      printf("\n");
     }
+  }
 }
 
 /*---------------------------------------------------------------------------*/
-void toggle_yellow_led(int *yellow_led_state) {
-    *yellow_led_state = !(*yellow_led_state);
-    if(*yellow_led_state) {
-        leds_on(LEDS_YELLOW);
-        printf("Yellow LED ON\n");
-    } else {
-        leds_off(LEDS_YELLOW);
-        printf("Yellow LED OFF\n");
-    }
-}
+PROCESS_THREAD(unicast_sender_process, ev, data) {
+  static struct etimer periodic_timer;
+  static struct etimer send_timer;
+  uip_ipaddr_t *addr;
 
-/*---------------------------------------------------------------------------*/
-PROCESS_THREAD(unicast_sender_process, ev, data)
-{
-    static struct etimer periodic_timer;
-    static struct etimer send_timer;
-    uip_ipaddr_t *addr;
-    static int yellow_led_state = 0;
+  PROCESS_BEGIN();
 
-    PROCESS_BEGIN();
+  servreg_hack_init();
 
-    servreg_hack_init();
+  set_global_address();
 
-    set_global_address();
+  simple_udp_register(&unicast_connection, UDP_PORT, NULL, UDP_PORT, receiver);
 
-    simple_udp_register(&unicast_connection, UDP_PORT,
-                        NULL, UDP_PORT, receiver);
+  etimer_set(&periodic_timer, SEND_INTERVAL);
 
-    etimer_set(&periodic_timer, SEND_INTERVAL);
+  while (1) {
+    PROCESS_WAIT_EVENT();
 
-    SENSORS_ACTIVATE(button_sensor);
-    while(1) {
-        PROCESS_WAIT_EVENT();
-        
-        if (etimer_expired(&periodic_timer)) {
-            etimer_reset(&periodic_timer);
-            etimer_set(&send_timer, SEND_TIME);
-        }
-
-        if (etimer_expired(&send_timer)) { 
-            addr = servreg_hack_lookup(SERVICE_ID);
-            if(addr != NULL) {
-                static unsigned int message_number;
-                char buf[20];
-
-                printf("Sending unicast to ");
-                uip_debug_ipaddr_print(addr);
-                printf("\n");
-                sprintf(buf, "Message %d", message_number);
-                message_number++;
-                simple_udp_sendto(&unicast_connection, buf, strlen(buf) + 1, addr);
-            } else {
-                printf("Service %d not found\n", SERVICE_ID);
-            }
-        }
-
-        if (ev == sensors_event) {
-            if (data == &button_sensor) {
-                toggle_yellow_led(&yellow_led_state);
-            }
-        }
+    if (etimer_expired(&periodic_timer)) {
+      etimer_reset(&periodic_timer);
+      etimer_set(&send_timer, SEND_TIME);
     }
 
-    PROCESS_END();
+    if (etimer_expired(&send_timer)) {
+      addr = servreg_hack_lookup(SERVICE_ID);
+      if (addr != NULL) {
+        static unsigned int message_number;
+        char buf[20];
+
+        printf("Sending unicast to ");
+        uip_debug_ipaddr_print(addr);
+        printf("\n");
+        sprintf(buf, "Message %d", message_number);
+        message_number++;
+        simple_udp_sendto(&unicast_connection, buf, strlen(buf) + 1, addr);
+      } else {
+        printf("Service %d not found\n", SERVICE_ID);
+      }
+    }
+  }
+
+  PROCESS_END();
 }
+
+enum {
+  green_led,
+  yellow_led,
+  red_led,
+} led_colors;
+
 /*---------------------------------------------------------------------------*/
+void toggle_led(int *led_state, int led_color) {
+  *led_state = !(*led_state);
+  unsigned char led;
+  const char *color_fmt;
+  switch (led_color) {
+  case green_led:
+    led = LEDS_GREEN;
+    color_fmt = "Green";
+    break;
+  case yellow_led:
+    led = LEDS_YELLOW;
+    color_fmt = "Yellow";
+    break;
+  case red_led:
+    led = LEDS_RED;
+    color_fmt = "Red";
+    break;
+  default:
+    return;
+  }
+
+  if (*led_state) {
+    leds_on(led);
+    printf("%s LED ON\n", color_fmt);
+  } else {
+    leds_off(led);
+    printf("%s LED OFF\n", color_fmt);
+  }
+}
+
+/*---------------------------------------------------------------------------*/
+PROCESS_THREAD(presence_button_yellow_led, ev, data) {
+
+  static int yellow_led_state = 0;
+
+  PROCESS_BEGIN();
+
+  SENSORS_ACTIVATE(button_sensor);
+
+  while (1) {
+    PROCESS_WAIT_EVENT_UNTIL(ev == sensors_event && data == &button_sensor);
+    toggle_led(&yellow_led_state, yellow_led);
+  }
+  PROCESS_END();
+}
+
+#define HEARTBEAT_INTERVAL 1
+
+/*---------------------------------------------------------------------------*/
+PROCESS_THREAD(heartbeat_green_led, ev, data) {
+
+  static int green_led_state = 0;
+  static struct etimer heartbeat_timer;
+
+  PROCESS_BEGIN();
+
+  etimer_set(&heartbeat_timer, HEARTBEAT_INTERVAL * CLOCK_SECOND);
+
+  while (1) {
+    PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&heartbeat_timer));
+    etimer_reset(&heartbeat_timer);
+    toggle_led(&green_led_state, green_led);
+  }
+  PROCESS_END();
+}
