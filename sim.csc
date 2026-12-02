@@ -8,7 +8,7 @@
   <project EXPORT="discard">[APPS_DIR]/powertracker</project>
   <simulation>
     <title>My simulation</title>
-    <speedlimit>10.0</speedlimit>
+    <speedlimit>1.0</speedlimit>
     <randomseed>123456</randomseed>
     <motedelay_us>1000000</motedelay_us>
     <radiomedium>
@@ -193,6 +193,10 @@
         org.contikios.cooja.mspmote.interfaces.MspMoteID
         <id>2</id>
       </interface_config>
+      <interface_config>
+        org.contikios.cooja.mspmote.interfaces.MspSerial
+        <history>Test~;TEST~;</history>
+      </interface_config>
       <motetype_identifier>sky6</motetype_identifier>
     </mote>
   </simulation>
@@ -215,7 +219,7 @@
       <viewport>4.196819289774321 0.0 0.0 4.196819289774321 -34.10267837115324 -94.59298618407277</viewport>
     </plugin_config>
     <width>400</width>
-    <z>1</z>
+    <z>2</z>
     <height>400</height>
     <location_x>1</location_x>
     <location_y>1</location_y>
@@ -228,7 +232,7 @@
       <coloring />
     </plugin_config>
     <width>1316</width>
-    <z>2</z>
+    <z>7</z>
     <height>240</height>
     <location_x>400</location_x>
     <location_y>160</location_y>
@@ -244,7 +248,7 @@
       <zoomfactor>500.0</zoomfactor>
     </plugin_config>
     <width>1716</width>
-    <z>4</z>
+    <z>10</z>
     <height>166</height>
     <location_x>0</location_x>
     <location_y>855</location_y>
@@ -256,10 +260,88 @@
       <decorations>true</decorations>
     </plugin_config>
     <width>1036</width>
-    <z>3</z>
+    <z>9</z>
     <height>160</height>
     <location_x>680</location_x>
     <location_y>0</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.serialsocket.SerialSocketServer
+    <mote_arg>1</mote_arg>
+    <plugin_config>
+      <port>60002</port>
+      <bound>true</bound>
+    </plugin_config>
+    <width>362</width>
+    <z>8</z>
+    <height>111</height>
+    <location_x>430</location_x>
+    <location_y>190</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.plugins.MoteInterfaceViewer
+    <mote_arg>1</mote_arg>
+    <plugin_config>
+      <interface>Sky LED</interface>
+      <scrollpos>0,0</scrollpos>
+    </plugin_config>
+    <width>350</width>
+    <z>5</z>
+    <height>134</height>
+    <location_x>385</location_x>
+    <location_y>409</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.plugins.MoteInterfaceViewer
+    <mote_arg>0</mote_arg>
+    <plugin_config>
+      <interface>Sky LED</interface>
+      <scrollpos>0,0</scrollpos>
+    </plugin_config>
+    <width>350</width>
+    <z>6</z>
+    <height>121</height>
+    <location_x>24</location_x>
+    <location_y>417</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.plugins.MoteInterfaceViewer
+    <mote_arg>0</mote_arg>
+    <plugin_config>
+      <interface>Button</interface>
+      <scrollpos>0,0</scrollpos>
+    </plugin_config>
+    <width>350</width>
+    <z>4</z>
+    <height>102</height>
+    <location_x>20</location_x>
+    <location_y>542</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.plugins.MoteInterfaceViewer
+    <mote_arg>1</mote_arg>
+    <plugin_config>
+      <interface>Button</interface>
+      <scrollpos>0,0</scrollpos>
+    </plugin_config>
+    <width>350</width>
+    <z>3</z>
+    <height>95</height>
+    <location_x>386</location_x>
+    <location_y>545</location_y>
+  </plugin>
+  <plugin>
+    org.contikios.cooja.plugins.MoteInterfaceViewer
+    <mote_arg>1</mote_arg>
+    <plugin_config>
+      <interface>Serial port</interface>
+      <scrollpos>0,0</scrollpos>
+    </plugin_config>
+    <width>929</width>
+    <z>1</z>
+    <height>222</height>
+    <location_x>761</location_x>
+    <location_y>414</location_y>
   </plugin>
 </simconf>
 
