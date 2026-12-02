@@ -43,6 +43,10 @@
 #include "simple-udp.h"
 #include "servreg-hack.h"
 
+#include "lib/sensors.h"
+#include "dev/button-sensor.h"
+#include "dev/leds.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -67,71 +71,96 @@ receiver(struct simple_udp_connection *c,
          const uint8_t *data,
          uint16_t datalen)
 {
-  printf("Data received on port %d from port %d with length %d\n",
-         receiver_port, sender_port, datalen);
+    printf("Data received on port %d from port %d with length %d\n",
+           receiver_port, sender_port, datalen);
 }
 /*---------------------------------------------------------------------------*/
 static void
 set_global_address(void)
 {
-  uip_ipaddr_t ipaddr;
-  int i;
-  uint8_t state;
+    uip_ipaddr_t ipaddr;
+    int i;
+    uint8_t state;
 
-  uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
-  uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
-  uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
+    uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
+    uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
+    uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
 
-  printf("IPv6 addresses: ");
-  for(i = 0; i < UIP_DS6_ADDR_NB; i++) {
-    state = uip_ds6_if.addr_list[i].state;
-    if(uip_ds6_if.addr_list[i].isused &&
-       (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
-      uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
-      printf("\n");
+    printf("IPv6 addresses: ");
+    for(i = 0; i < UIP_DS6_ADDR_NB; i++) {
+        state = uip_ds6_if.addr_list[i].state;
+        if(uip_ds6_if.addr_list[i].isused &&
+            (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
+            uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
+            printf("\n");
+        }
     }
-  }
 }
+
+/*---------------------------------------------------------------------------*/
+void toggle_yellow_led(int *yellow_led_state) {
+    *yellow_led_state = !(*yellow_led_state);
+    if(*yellow_led_state) {
+        leds_on(LEDS_YELLOW);
+        printf("Yellow LED ON\n");
+    } else {
+        leds_off(LEDS_YELLOW);
+        printf("Yellow LED OFF\n");
+    }
+}
+
 /*---------------------------------------------------------------------------*/
 PROCESS_THREAD(unicast_sender_process, ev, data)
 {
-  static struct etimer periodic_timer;
-  static struct etimer send_timer;
-  uip_ipaddr_t *addr;
+    static struct etimer periodic_timer;
+    static struct etimer send_timer;
+    uip_ipaddr_t *addr;
+    static int yellow_led_state = 0;
 
-  PROCESS_BEGIN();
+    PROCESS_BEGIN();
 
-  servreg_hack_init();
+    servreg_hack_init();
 
-  set_global_address();
+    set_global_address();
 
-  simple_udp_register(&unicast_connection, UDP_PORT,
-                      NULL, UDP_PORT, receiver);
+    simple_udp_register(&unicast_connection, UDP_PORT,
+                        NULL, UDP_PORT, receiver);
 
-  etimer_set(&periodic_timer, SEND_INTERVAL);
-  while(1) {
+    etimer_set(&periodic_timer, SEND_INTERVAL);
 
-    PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&periodic_timer));
-    etimer_reset(&periodic_timer);
-    etimer_set(&send_timer, SEND_TIME);
+    SENSORS_ACTIVATE(button_sensor);
+    while(1) {
+        PROCESS_WAIT_EVENT();
+        
+        if (etimer_expired(&periodic_timer)) {
+            etimer_reset(&periodic_timer);
+            etimer_set(&send_timer, SEND_TIME);
+        }
 
-    PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&send_timer));
-    addr = servreg_hack_lookup(SERVICE_ID);
-    if(addr != NULL) {
-      static unsigned int message_number;
-      char buf[20];
+        if (etimer_expired(&send_timer)) { 
+            addr = servreg_hack_lookup(SERVICE_ID);
+            if(addr != NULL) {
+                static unsigned int message_number;
+                char buf[20];
 
-      printf("Sending unicast to ");
-      uip_debug_ipaddr_print(addr);
-      printf("\n");
-      sprintf(buf, "Message %d", message_number);
-      message_number++;
-      simple_udp_sendto(&unicast_connection, buf, strlen(buf) + 1, addr);
-    } else {
-      printf("Service %d not found\n", SERVICE_ID);
+                printf("Sending unicast to ");
+                uip_debug_ipaddr_print(addr);
+                printf("\n");
+                sprintf(buf, "Message %d", message_number);
+                message_number++;
+                simple_udp_sendto(&unicast_connection, buf, strlen(buf) + 1, addr);
+            } else {
+                printf("Service %d not found\n", SERVICE_ID);
+            }
+        }
+
+        if (ev == sensors_event) {
+            if (data == &button_sensor) {
+                toggle_yellow_led(&yellow_led_state);
+            }
+        }
     }
-  }
 
-  PROCESS_END();
+    PROCESS_END();
 }
 /*---------------------------------------------------------------------------*/
