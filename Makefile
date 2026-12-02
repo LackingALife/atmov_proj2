@@ -1,4 +1,4 @@
-all: broadcast-example unicast-sender unicast-receiver
+all: broadcast-example source sink
 APPS=servreg-hack
 CONTIKI=../contiki-3.0/
 
