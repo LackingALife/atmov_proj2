@@ -43,6 +43,10 @@
 
 #include "net/rpl/rpl.h"
 
+#include "lib/sensors.h"
+#include "dev/button-sensor.h"
+#include "dev/leds.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -67,76 +71,92 @@ receiver(struct simple_udp_connection *c,
          const uint8_t *data,
          uint16_t datalen)
 {
-  printf("Data received from ");
-  uip_debug_ipaddr_print(sender_addr);
-  printf(" on port %d from port %d with length %d: '%s'\n",
-         receiver_port, sender_port, datalen, data);
+    printf("Data received from ");
+    uip_debug_ipaddr_print(sender_addr);
+    printf(" on port %d from port %d with length %d: '%s'\n",
+           receiver_port, sender_port, datalen, data);
 }
 /*---------------------------------------------------------------------------*/
 static uip_ipaddr_t *
 set_global_address(void)
 {
-  static uip_ipaddr_t ipaddr;
-  int i;
-  uint8_t state;
+    static uip_ipaddr_t ipaddr;
+    int i;
+    uint8_t state;
 
-  uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
-  uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
-  uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
+    uip_ip6addr(&ipaddr, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
+    uip_ds6_set_addr_iid(&ipaddr, &uip_lladdr);
+    uip_ds6_addr_add(&ipaddr, 0, ADDR_AUTOCONF);
 
-  printf("IPv6 addresses: ");
-  for(i = 0; i < UIP_DS6_ADDR_NB; i++) {
-    state = uip_ds6_if.addr_list[i].state;
-    if(uip_ds6_if.addr_list[i].isused &&
-       (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
-      uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
-      printf("\n");
+    printf("IPv6 addresses: ");
+    for(i = 0; i < UIP_DS6_ADDR_NB; i++) {
+        state = uip_ds6_if.addr_list[i].state;
+        if(uip_ds6_if.addr_list[i].isused &&
+            (state == ADDR_TENTATIVE || state == ADDR_PREFERRED)) {
+            uip_debug_ipaddr_print(&uip_ds6_if.addr_list[i].ipaddr);
+            printf("\n");
+        }
     }
-  }
 
-  return &ipaddr;
+    return &ipaddr;
 }
 /*---------------------------------------------------------------------------*/
 static void
 create_rpl_dag(uip_ipaddr_t *ipaddr)
 {
-  struct uip_ds6_addr *root_if;
+    struct uip_ds6_addr *root_if;
 
-  root_if = uip_ds6_addr_lookup(ipaddr);
-  if(root_if != NULL) {
-    rpl_dag_t *dag;
-    uip_ipaddr_t prefix;
-    
-    rpl_set_root(RPL_DEFAULT_INSTANCE, ipaddr);
-    dag = rpl_get_any_dag();
-    uip_ip6addr(&prefix, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
-    rpl_set_prefix(dag, &prefix, 64);
-    PRINTF("created a new RPL dag\n");
-  } else {
-    PRINTF("failed to create a new RPL DAG\n");
-  }
+    root_if = uip_ds6_addr_lookup(ipaddr);
+    if(root_if != NULL) {
+        rpl_dag_t *dag;
+        uip_ipaddr_t prefix;
+
+        rpl_set_root(RPL_DEFAULT_INSTANCE, ipaddr);
+        dag = rpl_get_any_dag();
+        uip_ip6addr(&prefix, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
+        rpl_set_prefix(dag, &prefix, 64);
+        PRINTF("created a new RPL dag\n");
+    } else {
+        PRINTF("failed to create a new RPL DAG\n");
+    }
 }
+
+void toggle_yellow_led(int *yellow_led_state) {
+    *yellow_led_state = !(*yellow_led_state);
+    if(*yellow_led_state) {
+        leds_on(LEDS_YELLOW);
+        printf("Yellow LED ON\n");
+    } else {
+        leds_off(LEDS_YELLOW);
+        printf("Yellow LED OFF\n");
+    }
+}
+
 /*---------------------------------------------------------------------------*/
 PROCESS_THREAD(unicast_receiver_process, ev, data)
 {
-  uip_ipaddr_t *ipaddr;
+    uip_ipaddr_t *ipaddr;
+    static int yellow_led_state = 0;
 
-  PROCESS_BEGIN();
+    PROCESS_BEGIN();
 
-  servreg_hack_init();
+    servreg_hack_init();
 
-  ipaddr = set_global_address();
+    ipaddr = set_global_address();
 
-  create_rpl_dag(ipaddr);
+    create_rpl_dag(ipaddr);
 
-  servreg_hack_register(SERVICE_ID, ipaddr);
+    servreg_hack_register(SERVICE_ID, ipaddr);
 
-  simple_udp_register(&unicast_connection, UDP_PORT,
-                      NULL, UDP_PORT, receiver);
+    simple_udp_register(&unicast_connection, UDP_PORT,
+                        NULL, UDP_PORT, receiver);
 
-  while(1) {
-    PROCESS_WAIT_EVENT();
-  }
-  PROCESS_END();
+    SENSORS_ACTIVATE(button_sensor);
+
+    while(1) {
+        PROCESS_WAIT_EVENT_UNTIL(ev == sensors_event && data == &button_sensor);
+        toggle_yellow_led(&yellow_led_state);
+    }
+    PROCESS_END();
 }
 /*---------------------------------------------------------------------------*/
