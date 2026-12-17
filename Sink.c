@@ -101,7 +101,7 @@ send_command_to_node(uint16_t target_id, const char *cmd)
     }
   }
   if(!sent) {
-    printf("[Sink] No %u nao encontrado (aguarde um alarme desse no).\n", target_id);
+    printf("[Sink] No %u nao encontrado (aguarde o HELLO desse no).\n", target_id);
   }
 }
 /*---------------------------------------------------------------------------*/
@@ -123,8 +123,10 @@ receiver(struct simple_udp_connection *c,
   memcpy(msg, data, len);
   msg[len] = '\0';
 
-  /* Formato esperado do source: "ALARM <node_id> <temp> <pres>" */
-  if(sscanf(msg, "ALARM %u %d %u", &nid, &temp, &pres) == 3) {
+  /* Formatos do source: "HELLO <node_id>" e "ALARM <node_id> <temp> <pres>" */
+  if(sscanf(msg, "HELLO %u", &nid) == 1) {
+    register_node((uint16_t)nid, sender_addr);
+  } else if(sscanf(msg, "ALARM %u %d %u", &nid, &temp, &pres) == 3) {
     register_node((uint16_t)nid, sender_addr);
     snprintf(log_entry, sizeof(log_entry), "[t=%lus] Sala %u | Temp=%dC | Pres=%u",
              (unsigned long)clock_seconds(), nid, temp, pres);
@@ -172,9 +174,9 @@ create_rpl_dag(uip_ipaddr_t *ipaddr)
     dag = rpl_get_any_dag();
     uip_ip6addr(&prefix, 0xaaaa, 0, 0, 0, 0, 0, 0, 0);
     rpl_set_prefix(dag, &prefix, 64);
-    PRINTF("created a new RPL dag\n");
+    printf("[Sink] RPL DAG criado (sink e a raiz)\n");
   } else {
-    PRINTF("failed to create a new RPL DAG\n");
+    printf("[Sink] ERRO: falha a criar o RPL DAG\n");
   }
 }
 /*---------------------------------------------------------------------------*/
